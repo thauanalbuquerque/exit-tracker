@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Exit R$50M — Mission Control</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'DM Sans',system-ui,sans-serif;background:#fff;color:#111;-webkit-font-smoothing:antialiased}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none}
+input[type=number]{-moz-appearance:textfield}
+textarea{font-family:inherit}
+button{font-family:inherit}
+:root{--mono:'DM Mono',monospace}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+// ==================== CONFIG ====================
+const SUPABASE_URL = '__SUPABASE_URL__';
+const SUPABASE_KEY = '__SUPABASE_KEY__';
+
+let sb = null;
+if (SUPABASE_URL !== '__SUPABASE_URL__' && SUPABASE_KEY !== '__SUPABASE_KEY__') {
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+}
+
+// ==================== DATA LAYER ====================
+const SK = 'exit-tracker-v4';
+function loadLocal() { try { const r = localStorage.getItem(SK); if (r) return JSON.parse(r); } catch(e){} return { tasks:{}, wm:{}, notes:{}, books:{} }; }
+function saveLocal(d) { try { localStorage.setItem(SK, JSON.stringify(d)); } catch(e){} }
+
+async function cloudLoad() {
+  if (!sb) return null;
+  try {
+    const { data, error } = await sb.from('tracker_data').select('payload').eq('id', 'main').single();
+    if (data && data.payload) return data.payload;
+  } catch(e){}
+  return null;
+}
+
+async function cloudSave(d) {
+  if (!sb) return;
+  try {
+    await sb.from('tracker_data').upsert({ id: 'main', payload: d, updated_at: new Date().toISOString() });
+  } catch(e){}
+}
+
+// ==================== CONSTANTS ====================
+const START = new Date('2026-05-26');
+const addDays = (d,n) => { const r = new Date(d); r.setDate(r.getDate()+n); return r; };
+const fmtDate = d => d.toLocaleDateString('pt-BR',{day:'2-digit',month:'short'});
+const fmtDateFull = d => d.toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'});
+const daysBetween = (a,b) => Math.max(0,Math.ceil((b-a)/86400000));
+const formatMoney = v => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0}).format(v);
+
+const PHASES = [
+  {id:0,name:"Fundação",color:"#DC2626",w:[1,6],mrrT:0,cliT:0,tasks:["Resolver ofertas DR pendentes (testar, decidir, matar ou escalar)","Curso base de agentes IA + anotar no Obsidian","Definir stack técnica (Evolution API + LLM)","Primeiro agente funcional no WhatsApp de teste","Agente implantado e rodando na clínica Dr. Maurício","Adaptar agente para estética (scripts, fluxos, tom de voz)","Criar Instagram do produto + publicar 15 posts iniciais","Sara mapeia 200+ clínicas de estética (critérios ICP)","Criar template auditoria de base inativa","Criar template auditoria de conversão de tráfego","Criar roteiro de reativação 90 dias","Criar calculadora ROI de tráfego (Google Sheets)","Criar guia de criativos que convertem (PDF)","Criar template proposta escrita (PDF 1 página)","Criar template consentimento LGPD + guia compliance","Preparar script de DM para Sara (2 versões)","Preparar roteiro do vídeo de demonstração","Treinar Sara no script de DM + planilha de controle"]},
+  {id:1,name:"Founding Members",color:"#D97706",w:[7,14],mrrT:6000,cliT:8,tasks:["Sara inicia 25 DMs/dia consistentemente","Quando dona responde: Sara pede lista de pacientes","Auditoria personalizada de base (15-30min por lead quente)","Vídeo Loom personalizado com números da clínica","Sara envia proposta escrita (PDF)","Responder objeções por mensagem (assíncrono)","Fechar 2-3 Founding Members (R$497/mês, 5 vagas)","Implementação white-glove dos founders (2-4h cada)","Ativar onboarding: micro-win dia 7","Coletar depoimento dia 30 dos primeiros founders","Usar case parcial (30 dias) para prospectar Early Adopters","Sara abre comunicação Early Adopter (10 vagas, R$1.297)","Fechar primeiros 2-3 Early Adopters","MRR ≥ R$3.885 — gate de sobrevivência"]},
+  {id:2,name:"Early Adopters",color:"#059669",w:[15,24],mrrT:25000,cliT:20,tasks:["Founders sobem de R$497 → R$997/mês automaticamente","Completar 10 vagas de Early Adopters com cases reais","Transição para preço Standard","Página de vendas + simulador ROI online","Vídeo demonstração genérico para escalar","Onboarding 90% automatizado funcionando","Oferecer upsell: Campanha Intensiva de Reativação","Ativar programa de indicação","Relatório trimestral auto-gerado (setup template)","MRR ≥ R$25.000"]},
+  {id:3,name:"Tração",color:"#2563EB",w:[25,48],mrrT:50000,cliT:40,tasks:["Closer contratado (fixo + comissão)","Programa de parceiros lançado (agências: 20% recorrente)","Tráfego pago rodando para diagnóstico gratuito","Trial self-service funcionando","Abordar agências de marketing (com 15+ cases)","Office Hours mensal em vídeo gravado","40+ clientes ativos","MRR ≥ R$50.000 — gate de aceleração","Churn mensal < 3% por 2 meses consecutivos"]},
+  {id:4,name:"Escala",color:"#7C3AED",w:[49,96],mrrT:150000,cliT:120,tasks:["Dev junior contratado","CS (customer success) contratado","Reativação avançada (ciclos por procedimento)","Follow-up pós-procedimento + reviews Google","Upsell/cross-sell preditivo","Predição de churn com IA","Tráfego pago escalado (CAC < R$600)","SOPs documentados para cada processo","Automatizar programa de indicação","MRR ≥ R$150.000","NRR > 110%","Você não é mais gargalo operacional"]},
+  {id:5,name:"Consolidação",color:"#DB2777",w:[97,120],mrrT:300000,cliT:220,tasks:["Head de produto ou dev senior contratado","Head comercial contratado","AI Skin Scanner (diferencial competitivo)","Consultoria Membership/Beauty Bank","Dashboard métricas SaaS automatizado","Contabilidade e financeiro impecáveis","SOPs completos de cada área","Empresa roda 30 dias sem você","MRR ≥ R$300.000"]},
+  {id:6,name:"Exit",color:"#4B5563",w:[121,156],mrrT:420000,cliT:280,tasks:["Advisor de M&A contratado","Data room preparado","3-6 meses de métricas impecáveis crescendo","Processo: teaser → LOI → due diligence → closing","Earn-out negociado (máx 20%, retenção)","Período de transição ≤ 6 meses","Contrato de venda assinado","EXIT — R$50.000.000+"]}
+];
+
+const BOOKS = [
+  {id:"b0",title:"Startup Enxuta",author:"Eric Ries",pages:288,phase:"0",wStart:1,wEnd:4,why:"Build-measure-learn: o manual do MVP"},
+  {id:"b1",title:"Trabalho Focado",author:"Cal Newport",pages:280,phase:"0",wStart:4,wEnd:6,why:"Princípios de deep work"},
+  {id:"b2",title:"Ofertas de $100 Milhões",author:"Alex Hormozi",pages:280,phase:"1",wStart:7,wEnd:11,why:"Engenharia de oferta antes do outreach"},
+  {id:"b3",title:"O Teste da Mãe",author:"Rob Fitzpatrick",pages:130,phase:"1",wStart:11,wEnd:14,why:"Customer discovery com os primeiros clientes"},
+  {id:"b4",title:"Tração",author:"Weinberg & Mares",pages:240,phase:"2-3",wStart:15,wEnd:24,why:"Escolher canais de aquisição"},
+  {id:"b5",title:"De Zero a Um",author:"Peter Thiel",pages:200,phase:"3",wStart:25,wEnd:36,why:"Pensar como monopolista"},
+  {id:"b6",title:"Quem",author:"Geoff Smart",pages:240,phase:"4",wStart:49,wEnd:65,why:"Framework de contratação"},
+  {id:"b7",title:"O Mito do Empreendedor",author:"Michael Gerber",pages:270,phase:"4",wStart:65,wEnd:80,why:"Sistemas e processos"},
+  {id:"b8",title:"O Difícil do Difícil",author:"Ben Horowitz",pages:304,phase:"5",wStart:97,wEnd:110,why:"Gestão real de empresa"},
+  {id:"b9",title:"Construído para Vender",author:"John Warrillow",pages:220,phase:"5-6",wStart:110,wEnd:130,why:"Preparar empresa para o exit"}
+];
+
+const METRICS = [
+  {key:"dms",label:"DMs enviadas",icon:"📩"},
+  {key:"responses",label:"Respostas",icon:"💬"},
+  {key:"audits",label:"Auditorias feitas",icon:"🔍"},
+  {key:"proposals",label:"Propostas enviadas",icon:"📄"},
+  {key:"trials",label:"Trials/fechamentos",icon:"🧪"},
+  {key:"posts",label:"Posts publicados",icon:"📱"},
+  {key:"mrr",label:"MRR (R$)",icon:"💰"},
+  {key:"clients",label:"Clientes ativos",icon:"👥"},
+  {key:"churn",label:"Churn (%)",icon:"📉"}
+];
+
+const phaseStart = p => addDays(START,(p.w[0]-1)*7);
+const phaseEnd = p => addDays(START,p.w[1]*7-1);
+const phaseTotalDays = p => (p.w[1]-p.w[0]+1)*7;
+const bookStart = b => addDays(START,(b.wStart-1)*7);
+const bookDeadline = b => addDays(START,b.wEnd*7-1);
+function getCurrWeek(){return Math.max(1,Math.ceil((new Date()-START)/604800000))}
+function getCurrPhase(wk){for(let i=PHASES.length-1;i>=0;i--)if(wk>=PHASES[i].w[0])return i;return 0}
+
+// ==================== APP ====================
+const {useState,useEffect,useCallback} = React;
+
+function App() {
+  const [data,setData] = useState(loadLocal);
+  const [tab,setTab] = useState('painel');
+  const [selWeek,setSelWeek] = useState(getCurrWeek());
+  const [synced,setSynced] = useState(false);
+  const cw = getCurrWeek();
+  const cp = getCurrPhase(cw);
+  const now = new Date();
+
+  useEffect(()=>{
+    cloudLoad().then(c=>{if(c){if(!c.books)c.books={};setData(c);saveLocal(c);setSynced(true);}else setSynced(true);});
+  },[]);
+
+  const persist = useCallback(n=>{setData(n);saveLocal(n);cloudSave(n);},[]);
+  const toggle=(pi,ti)=>{const k=`${pi}-${ti}`;persist({...data,tasks:{...data.tasks,[k]:!data.tasks[k]}});};
+  const setMetric=(w,k,v)=>{const wk=data.wm[w]||{};persist({...data,wm:{...data.wm,[w]:{...wk,[k]:v}}});};
+  const setNote=(w,v)=>persist({...data,notes:{...data.notes,[w]:v}});
+  const setBookPages=(bid,p)=>persist({...data,books:{...data.books,[bid]:Math.max(0,Number(p)||0)}});
+
+  const donePh=pi=>PHASES[pi].tasks.filter((_,i)=>data.tasks[`${pi}-${i}`]).length;
+  const latestVal=key=>{for(let w=cw;w>=1;w--)if(data.wm[w]?.[key])return Number(data.wm[w][key]);return 0};
+  const mrr=latestVal('mrr'),clients=latestVal('clients'),cLeft=Math.max(0,278-clients);
+  const curPhase=PHASES[cp],phEnd=phaseEnd(curPhase);
+  const daysLeft=daysBetween(now,phEnd),phTotal=phaseTotalDays(curPhase);
+  const phElapsed=Math.max(0,phTotal-daysLeft);
+  const phTimePct=Math.min(100,Math.round((phElapsed/phTotal)*100));
+  const phTaskPct=Math.round((donePh(cp)/curPhase.tasks.length)*100);
+
+  const getBookStatus=b=>{
+    const read=data.books[b.id]||0,pct=Math.min(100,Math.round((read/b.pages)*100)),done=read>=b.pages;
+    const dl=bookDeadline(b),bs=bookStart(b),dLeft=daysBetween(now,dl);
+    const totalDays=daysBetween(bs,dl),elapsed=Math.max(0,totalDays-dLeft);
+    const timePct=totalDays>0?Math.min(100,Math.round((elapsed/totalDays)*100)):100;
+    const remaining=Math.max(0,b.pages-read),pagesPerDay=dLeft>0?Math.ceil(remaining/dLeft):remaining;
+    const started=now>=bs,overdue=now>dl&&!done,ahead=pct>=timePct;
+    let status='future';
+    if(done)status='done';else if(overdue)status='overdue';else if(started&&ahead)status='ahead';else if(started)status='behind';
+    return{read,pct,done,dLeft,timePct,remaining,pagesPerDay,started,overdue,ahead,status,dl,bs};
+  };
+
+  const totalPagesRead=BOOKS.reduce((a,b)=>a+(data.books[b.id]||0),0);
+  const totalPagesAll=BOOKS.reduce((a,b)=>a+b.pages,0);
+  const booksCompleted=BOOKS.filter(b=>(data.books[b.id]||0)>=b.pages).length;
+  const currentBook=BOOKS.find(b=>{const s=getBookStatus(b);return s.started&&!s.done})||null;
+
+  const totalAll=PHASES.reduce((a,p)=>a+p.tasks.length,0);
+  const doneAll=Object.values(data.tasks).filter(Boolean).length;
+
+  const S={
+    wrap:{fontFamily:"'DM Sans',system-ui,sans-serif",maxWidth:680,margin:'0 auto',padding:'0 12px 80px',color:'#111'},
+    mono:{fontFamily:"var(--mono)"},
+    label:{fontFamily:"var(--mono)",fontSize:9,color:'#aaa',letterSpacing:'1.5px',textTransform:'uppercase'},
+    card:{background:'#f8f8f7',borderRadius:14,padding:18,marginBottom:10},
+    cardW:{background:'#fff',border:'1px solid #eee',borderRadius:10,padding:'10px 12px'},
+    pill:c=>({display:'inline-block',fontSize:10,fontWeight:600,padding:'2px 8px',borderRadius:6,color:c,background:c+'14'})
+  };
+
+  const TABS = ['painel','entregas','leitura','métricas','histórico'];
+
+  const e = React.createElement;
+
+  // ==================== RENDER HELPERS ====================
+  const Card = (props) => e('div',{style:{...S.card,...(props.s||{})}},props.children);
+  const Label = (props) => e('div',{style:{...S.label,...(props.s||{})}},props.children);
+
+  // ==================== PAINEL ====================
+  const renderPainel = () => e('div',null,
+    // Distance
+    e('div',{style:{...S.card,textAlign:'center'}},
+      e('div',{style:S.label},'Distância até o exit'),
+      e('div',{style:{fontSize:44,fontWeight:700,margin:'2px 0'}},cLeft),
+      e('div',{style:{fontSize:13,color:'#777'}},'clientes restantes de 278'),
+      e('div',{style:{height:6,background:'#e5e5e5',borderRadius:3,margin:'14px 0 6px',overflow:'hidden'}},
+        e('div',{style:{height:'100%',width:`${Math.min(100,(clients/278)*100)}%`,background:curPhase.color,borderRadius:3,transition:'width 0.5s'}})
+      ),
+      e('div',{style:{display:'flex',justifyContent:'space-between',fontSize:11,color:'#aaa'}},
+        e('span',null,clients+' hoje'),e('span',null,Math.round((clients/278)*100)+'%'),e('span',null,'278'))
+    ),
+    // Key metrics
+    e('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8,marginBottom:10}},
+      [{l:'MRR',v:formatMoney(mrr),s:`meta: ${formatMoney(curPhase.mrrT)}`},{l:'Clientes',v:clients,s:`meta: ${curPhase.cliT}`},{l:'Semanas',v:Math.max(0,156-cw),s:'até o exit'}].map((m,i)=>
+        e('div',{key:i,style:{...S.card,textAlign:'center',padding:12}},
+          e('div',{style:S.label},m.l),e('div',{style:{fontSize:20,fontWeight:700,margin:'2px 0'}},m.v),e('div',{style:{fontSize:10,color:'#bbb'}},m.s))
+      )
+    ),
+    // Founder Ladder
+    e('div',{style:{...S.card,padding:14}},
+      e('div',{style:{...S.label,marginBottom:8}},'Founder ladder — pricing ativo'),
+      e('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:6}},
+        [{n:'Founders',p:'R$497→997',v:'5 vagas',c:'#D97706',a:cw<=14},{n:'Early Adopters',p:'R$1.297',v:'10 vagas',c:'#059669',a:cw>14&&cw<=24},{n:'Standard',p:'R$1.997+',v:'∞',c:'#2563EB',a:cw>24}].map((t,i)=>
+          e('div',{key:i,style:{padding:'8px 6px',borderRadius:8,background:t.a?t.c+'10':'#f5f5f5',border:t.a?`1.5px solid ${t.c}30`:'1px solid #eee',textAlign:'center',opacity:t.a?1:0.5}},
+            e('div',{style:{fontSize:11,fontWeight:600,color:t.a?t.c:'#999'}},t.n),
+            e('div',{style:{fontSize:14,fontWeight:700,color:'#111',margin:'2px 0'}},t.p),
+            e('div',{style:{fontSize:10,color:'#aaa'}},t.v))
+        )
+      )
+    ),
+    // Current book
+    currentBook && (()=>{
+      const bs=getBookStatus(currentBook);
+      return e('div',{style:{...S.card,borderLeft:'3px solid #D97706'}},
+        e('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
+          e('div',null,
+            e('div',{style:S.label},'Lendo agora'),
+            e('div',{style:{fontSize:14,fontWeight:600,marginTop:2}},currentBook.title),
+            e('div',{style:{fontSize:11,color:'#999'}},`${bs.read}/${currentBook.pages} pgs · ${bs.pagesPerDay} págs/dia pro prazo`)
+          ),
+          e('div',{style:{fontSize:22,fontWeight:700,color:bs.ahead?'#059669':'#DC2626'}},bs.pct+'%')
+        ),
+        e('div',{style:{height:4,background:'#e5e5e5',borderRadius:2,marginTop:8,overflow:'hidden'}},
+          e('div',{style:{height:'100%',width:`${bs.pct}%`,background:bs.ahead?'#059669':'#D97706',borderRadius:2,transition:'width 0.3s'}}))
+      );
+    })(),
+    // Phase map
+    e('div',{style:S.card},
+      e('div',{style:{...S.label,marginBottom:10}},'Mapa completo'),
+      ...PHASES.map((p,i)=>{
+        const done=donePh(i),pct=Math.round((done/p.tasks.length)*100);
+        return e('div',{key:i,style:{marginBottom:10,opacity:i>cp+1?0.35:1}},
+          e('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:3}},
+            e('div',{style:{display:'flex',alignItems:'center',gap:6}},
+              e('div',{style:{width:8,height:8,borderRadius:'50%',background:i<cp&&pct===100?'#059669':p.color}}),
+              e('span',{style:{fontSize:12,fontWeight:i===cp?600:400}},p.name),
+              i===cp&&e('span',{style:{fontSize:9,color:p.color,fontWeight:600}},'← ATUAL')
+            ),
+            e('span',{style:{...S.mono,fontSize:10,color:'#bbb'}},`${fmtDate(phaseStart(p))} → ${fmtDate(phaseEnd(p))} · ${done}/${p.tasks.length}`)
+          ),
+          e('div',{style:{height:4,background:'#e8e8e8',borderRadius:2,overflow:'hidden'}},
+            e('div',{style:{height:'100%',width:`${pct}%`,background:i<cp&&pct===100?'#059669':p.color,borderRadius:2,transition:'width 0.3s'}}))
+        );
+      }),
+      e('div',{style:{textAlign:'center',marginTop:14,padding:10,borderRadius:8,border:'1.5px dashed #ccc'}},
+        e('div',{style:{fontSize:11,color:'#999'}},'Destino final'),
+        e('div',{style:{fontSize:18,fontWeight:700,color:'#2563EB'}},'R$50.000.000'),
+        e('div',{style:{fontSize:11,color:'#aaa'}},fmtDateFull(addDays(START,156*7))+' · Thauan, 24 anos'))
+    )
+  );
+
+  // ==================== ENTREGAS ====================
+  const renderEntregas = () => e('div',null,...PHASES.map((p,pi)=>{
+    const active=pi<=cp,done=donePh(pi),isCurr=pi===cp;
+    const dl=isCurr?daysLeft:pi>cp?daysBetween(now,phaseEnd(p)):0;
+    return e('div',{key:pi,style:{marginBottom:18,opacity:active?1:0.35}},
+      e('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:6}},
+        e('div',{style:{display:'flex',alignItems:'center',gap:6}},
+          e('div',{style:{width:10,height:10,borderRadius:'50%',background:p.color}}),
+          e('span',{style:{fontSize:14,fontWeight:600}},`Fase ${pi}: ${p.name}`)),
+        e('div',{style:{...S.mono,fontSize:10,color:'#999'}},`${done}/${p.tasks.length}`)
+      ),
+      e('div',{style:{display:'flex',gap:8,marginBottom:8,fontSize:11,color:'#999',flexWrap:'wrap'}},
+        e('span',null,`${fmtDate(phaseStart(p))} → ${fmtDateFull(phaseEnd(p))}`),
+        isCurr&&e('span',{style:{color:dl<=7?'#DC2626':p.color,fontWeight:600}},`· ${dl} dias restantes`),
+        pi<cp&&done===p.tasks.length&&e('span',{style:{color:'#059669',fontWeight:600}},'· Completa ✓'),
+        p.mrrT>0&&isCurr&&e('span',null,`· Meta: ${formatMoney(p.mrrT)} MRR · ${p.cliT} clientes`)
+      ),
+      e('div',{style:{background:isCurr?'#fafaf9':'transparent',borderRadius:10,padding:isCurr?'8px 10px':0,border:isCurr?`1px solid ${p.color}20`:'none'}},
+        ...p.tasks.map((task,ti)=>{
+          const k=`${pi}-${ti}`,d=data.tasks[k];
+          return e('label',{key:ti,style:{display:'flex',alignItems:'flex-start',gap:10,padding:'8px 4px',cursor:active?'pointer':'default',borderBottom:ti<p.tasks.length-1?'1px solid #f0f0f0':'none'}},
+            e('input',{type:'checkbox',checked:!!d,onChange:()=>active&&toggle(pi,ti),disabled:!active,style:{marginTop:2,accentColor:p.color,width:17,height:17,flexShrink:0}}),
+            e('span',{style:{fontSize:13,color:d?'#bbb':'#333',textDecoration:d?'line-through':'none',lineHeight:1.5}},task)
+          );
+        })
+      )
+    );
+  }));
+
+  // ==================== LEITURA ====================
+  const renderLeitura = () => e('div',null,
+    e('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8,marginBottom:14}},
+      [{l:'Páginas lidas',v:totalPagesRead.toLocaleString(),s:`de ${totalPagesAll.toLocaleString()}`},{l:'Livros completos',v:booksCompleted,s:`de ${BOOKS.length}`},{l:'Progresso',v:`${Math.round((totalPagesRead/totalPagesAll)*100)}%`,s:'do plano'}].map((m,i)=>
+        e('div',{key:i,style:{...S.card,textAlign:'center',padding:12}},
+          e('div',{style:S.label},m.l),e('div',{style:{fontSize:20,fontWeight:700}},m.v),e('div',{style:{fontSize:10,color:'#bbb'}},m.s))
+      )
+    ),
+    ...BOOKS.map(b=>{
+      const bs=getBookStatus(b);
+      const stC={done:'#059669',ahead:'#059669',behind:'#DC2626',overdue:'#DC2626',future:'#ccc'};
+      const stL={done:'✓ Concluído',ahead:'No ritmo',behind:'Atrás do prazo',overdue:'Prazo vencido',future:'Em breve'};
+      const isActive=bs.started||bs.done;
+      return e('div',{key:b.id,style:{...S.card,opacity:isActive?1:0.45,borderLeft:`3px solid ${stC[bs.status]}`}},
+        e('div',{style:{marginBottom:6}},
+          e('div',{style:{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}},
+            e('span',{style:{fontSize:14,fontWeight:600}},b.title),
+            e('span',{style:{fontSize:9,fontWeight:600,padding:'2px 6px',borderRadius:4,color:stC[bs.status],background:stC[bs.status]+'14'}},stL[bs.status])
+          ),
+          e('div',{style:{fontSize:11,color:'#999',marginTop:2}},`${b.author} · ${b.pages} pgs · Fase ${b.phase}`),
+          e('div',{style:{fontSize:11,color:'#777',marginTop:4,fontStyle:'italic'}},b.why)
+        ),
+        e('div',{style:{position:'relative',height:6,background:'#e5e5e5',borderRadius:3,margin:'10px 0 6px',overflow:'hidden'}},
+          bs.started&&!bs.done&&e('div',{style:{position:'absolute',height:'100%',width:`${bs.timePct}%`,background:'#eee',borderRadius:3}}),
+          e('div',{style:{position:'absolute',height:'100%',width:`${bs.pct}%`,background:stC[bs.status],borderRadius:3,transition:'width 0.3s'}})
+        ),
+        e('div',{style:{display:'flex',justifyContent:'space-between',fontSize:11,color:'#999'}},
+          e('span',null,`${fmtDate(bs.bs)} → ${fmtDate(bs.dl)}${bs.started&&!bs.done?` · ${bs.dLeft}d restantes`:''}`),
+          e('span',{style:S.mono},bs.pct+'%')
+        ),
+        isActive&&e('div',{style:{marginTop:10,display:'flex',alignItems:'center',gap:10}},
+          e('div',{style:{...S.cardW,flex:1,display:'flex',alignItems:'center',gap:8,padding:'6px 12px'}},
+            e('span',{style:{fontSize:12}},'📖'),
+            e('input',{type:'number',min:0,max:b.pages,value:data.books[b.id]||'',onChange:ev=>setBookPages(b.id,ev.target.value),placeholder:'0',style:{...S.mono,width:'100%',border:'none',fontSize:16,fontWeight:600,background:'transparent',outline:'none',color:'#111'}}),
+            e('span',{style:{fontSize:12,color:'#bbb',whiteSpace:'nowrap'}},`/ ${b.pages}`)
+          ),
+          bs.started&&!bs.done&&e('div',{style:{textAlign:'center',minWidth:70}},
+            e('div',{style:{fontSize:16,fontWeight:700,color:bs.ahead?'#059669':'#DC2626'}},bs.pagesPerDay),
+            e('div',{style:{fontSize:9,color:'#999'}},'págs/dia'))
+        ),
+        bs.done&&e('div',{style:{marginTop:8,padding:'6px 10px',background:'#ECFDF5',borderRadius:6,fontSize:11,color:'#059669',fontWeight:500,textAlign:'center'}},`Conhecimento absorvido. Aplicar na fase ${b.phase}.`)
+      );
+    })
+  );
+
+  // ==================== MÉTRICAS ====================
+  const renderMetricas = () => e('div',null,
+    e('div',{style:{display:'flex',alignItems:'center',gap:8,marginBottom:14}},
+      e('span',{style:{fontSize:12,color:'#888'}},'Semana:'),
+      e('select',{value:selWeek,onChange:ev=>setSelWeek(Number(ev.target.value)),style:{...S.mono,padding:'5px 8px',borderRadius:8,border:'1px solid #ddd',fontSize:12}},
+        Array.from({length:cw},(_,i)=>e('option',{key:i+1,value:i+1},`Semana ${i+1}`))
+      ),
+      selWeek===cw&&e('span',{style:{fontSize:10,color:curPhase.color,fontWeight:600}},'atual')
+    ),
+    e('div',{style:S.card},
+      e('div',{style:{...S.label,marginBottom:12}},`Métricas — semana ${selWeek}`),
+      e('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}},
+        METRICS.map(m=>e('div',{key:m.key,style:S.cardW},
+          e('div',{style:{fontSize:11,color:'#888',marginBottom:4}},`${m.icon} ${m.label}`),
+          e('input',{type:'number',value:data.wm[selWeek]?.[m.key]??'',onChange:ev=>setMetric(selWeek,m.key,ev.target.value),placeholder:'0',style:{...S.mono,width:'100%',border:'none',fontSize:18,fontWeight:600,background:'transparent',outline:'none',color:'#111'}})
+        ))
+      )
+    ),
+    e('div',{style:S.card},
+      e('div',{style:{...S.label,marginBottom:8}},'Review — "me aproximei do exit porque..."'),
+      e('textarea',{value:data.notes[selWeek]||'',onChange:ev=>setNote(selWeek,ev.target.value),placeholder:'O que essa semana construiu em direção ao exit...',style:{width:'100%',minHeight:70,border:'1px solid #eee',borderRadius:8,padding:10,fontSize:13,fontFamily:'inherit',resize:'vertical',background:'#fff',outline:'none'}})
+    )
+  );
+
+  // ==================== HISTÓRICO ====================
+  const renderHistorico = () => e('div',null,
+    e('div',{style:{...S.label,marginBottom:12}},'Histórico semanal'),
+    ...Array.from({length:cw},(_,i)=>cw-i).map(w=>{
+      const m=data.wm[w]||{},has=Object.values(m).some(v=>v&&Number(v)>0),ph=getCurrPhase(w);
+      return e('div',{key:w,onClick:()=>{setSelWeek(w);setTab('métricas');},style:{display:'flex',alignItems:'center',gap:10,padding:'9px 10px',marginBottom:3,borderRadius:8,background:w===cw?'#fafaf9':'transparent',cursor:'pointer',border:w===cw?'1px solid #e5e5e5':'1px solid transparent'}},
+        e('div',{style:{width:8,height:8,borderRadius:'50%',background:!has?'#ddd':Number(m.dms||0)>=100?'#059669':'#DC2626',flexShrink:0}}),
+        e('div',{style:{flex:1}},
+          e('div',{style:{fontSize:12,fontWeight:w===cw?600:400}},`Semana ${w} `,e('span',{style:{fontSize:10,color:PHASES[ph].color}},`· ${PHASES[ph].name}`)),
+          e('div',{style:{fontSize:11,color:'#aaa'}},has?`${m.dms||0} DMs · ${m.proposals||0} propostas · ${m.trials||0} fechamentos · MRR ${formatMoney(Number(m.mrr||0))}`:'Sem dados')
+        ),
+        e('div',{style:{...S.mono,fontSize:11,color:'#ccc'}},'→')
+      );
+    })
+  );
+
+  // ==================== MAIN RENDER ====================
+  return e('div',{style:S.wrap},
+    // Header
+    e('div',{style:{padding:'18px 0 14px',borderBottom:'1px solid #eee',display:'flex',justifyContent:'space-between',alignItems:'flex-end'}},
+      e('div',null,
+        e('div',{style:S.label},'Mission control'),
+        e('div',{style:{fontSize:20,fontWeight:700}},'Exit R$50M')
+      ),
+      e('div',{style:{textAlign:'right'}},
+        e('span',{style:S.pill(curPhase.color)},`Fase ${cp}: ${curPhase.name}`),
+        e('div',{style:{...S.mono,fontSize:11,color:'#aaa',marginTop:4}},`Semana ${cw} de 156`))
+    ),
+    // Phase countdown
+    e('div',{style:{...S.card,marginTop:10,borderLeft:`3px solid ${curPhase.color}`}},
+      e('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start'}},
+        e('div',null,
+          e('div',{style:S.label},'Fase atual — deadline'),
+          e('div',{style:{fontSize:26,fontWeight:700,color:daysLeft<=7?'#DC2626':'#111',marginTop:2}},daysLeft+' dias restantes'),
+          e('div',{style:{fontSize:12,color:'#888',marginTop:2}},fmtDate(phaseStart(curPhase))+' → ',e('strong',null,fmtDateFull(phEnd)))
+        ),
+        e('div',{style:{textAlign:'right'}},
+          e('div',{style:{fontSize:28,fontWeight:700,color:curPhase.color}},`${donePh(cp)}/${curPhase.tasks.length}`),
+          e('div',{style:{fontSize:11,color:'#999'}},'entregas'))
+      ),
+      e('div',{style:{marginTop:12}},
+        e('div',{style:{display:'flex',justifyContent:'space-between',fontSize:10,color:'#aaa',marginBottom:3}},
+          e('span',null,`Tempo (${phTimePct}%)`),e('span',null,`Entregas (${phTaskPct}%)`)),
+        e('div',{style:{position:'relative',height:8,background:'#e5e5e5',borderRadius:4}},
+          e('div',{style:{position:'absolute',height:'100%',width:`${phTimePct}%`,background:'#ddd',borderRadius:4}}),
+          e('div',{style:{position:'absolute',height:'100%',width:`${phTaskPct}%`,background:curPhase.color,borderRadius:4,transition:'width 0.4s'}})),
+        e('div',{style:{fontSize:10,color:phTaskPct>=phTimePct?'#059669':'#DC2626',marginTop:4,fontWeight:500}},
+          phTaskPct>=phTimePct?'✓ Entregas à frente do tempo':'⚠ Entregas atrás do tempo — acelerar'))
+    ),
+    // Tabs
+    e('div',{style:{display:'flex',borderBottom:'1px solid #eee',margin:'6px 0 14px',overflowX:'auto'}},
+      TABS.map(t=>e('button',{key:t,onClick:()=>setTab(t),style:{padding:'9px 12px',fontSize:12,fontWeight:tab===t?600:400,background:'none',border:'none',borderBottom:tab===t?`2px solid ${curPhase.color}`:'2px solid transparent',whiteSpace:'nowrap',color:tab===t?'#111':'#999',cursor:'pointer',fontFamily:'inherit',textTransform:'capitalize'}},t))
+    ),
+    // Content
+    tab==='painel'&&renderPainel(),
+    tab==='entregas'&&renderEntregas(),
+    tab==='leitura'&&renderLeitura(),
+    tab==='métricas'&&renderMetricas(),
+    tab==='histórico'&&renderHistorico(),
+    // Footer
+    e('div',{style:{borderTop:'1px solid #eee',marginTop:16,padding:'14px 0 6px'}},
+      e('div',{style:{...S.label,marginBottom:6}},'5 regras inquebráveis'),
+      e('div',{style:{fontSize:11,color:'#aaa',lineHeight:1.9}},
+        '1. 25 DMs todo dia útil. O número não cai.',e('br'),
+        '2. Review domingo antes de tudo. Sem review, sem semana.',e('br'),
+        '3. Nunca 2 dias sem executar seguidos.',e('br'),
+        '4. Zero pivô nos primeiros 6 meses.',e('br'),
+        '5. Só escalar aquisição com churn abaixo de 3%.'
+      ),
+      !sb&&e('div',{style:{marginTop:8,padding:'6px 10px',background:'#FEF2F2',borderRadius:6,fontSize:10,color:'#DC2626'}},'⚠ Sync na nuvem não configurado — dados salvos localmente')
+    )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+
+// Register SW
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
